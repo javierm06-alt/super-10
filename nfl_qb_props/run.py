@@ -84,6 +84,32 @@ def weather_text(r) -> str:
     return t
 
 
+def pick_primary_lines(rows: list[dict]) -> list[dict]:
+    """Una tarjeta por QB. Si hay varias líneas (distintas casas o momentos), la principal es
+    la más cercana a la mediana (consenso); en empate, la más reciente. Las demás van en
+    `otras_lineas` para comparar casas."""
+    by_qb: dict[tuple, list[dict]] = {}
+    for r in rows:
+        by_qb.setdefault((r["qb"], r["equipo"]), []).append(r)
+    out = []
+    for group in by_qb.values():
+        with_line = [g for g in group if g.get("linea") is not None and not pd.isna(g.get("linea"))]
+        if len(with_line) <= 1:
+            main = (with_line or group)[0]
+            main["otras_lineas"] = []
+        else:
+            med = float(np.median([g["linea"] for g in with_line]))
+            main = min(with_line, key=lambda g: (abs(g["linea"] - med), -(g["_orden"] or 0)))
+            main["otras_lineas"] = [
+                {k: g.get(k) for k in ("linea", "over_odds", "under_odds", "casa", "fuente_linea",
+                                        "p_over", "ventaja", "pick", "cuota")}
+                for g in sorted(with_line, key=lambda g: g["linea"]) if g is not main]
+        main["n_lineas"] = len(with_line)
+        main.pop("_orden", None)
+        out.append(main)
+    return out
+
+
 def load_all(season: int):
     """Descarga/lee nflverse y construye el dataset (lo más lento; el servidor lo cachea)."""
     games = data.load_games()
@@ -160,6 +186,8 @@ def compute(season: int, week: int | None = None, solo_pendientes: bool = False,
     frames = [x for x in (api, manual) if len(x)]
     lines = (pd.concat(frames, ignore_index=True) if frames else
              pd.DataFrame(columns=["qb_key", "line", "over_odds", "under_odds", "books", "fuente"]))
+    lines = lines.reset_index(drop=True)
+    lines["orden"] = lines.index                     # orden de llegada: mayor = más reciente
     out = wk.merge(lines.drop(columns=["qb_name"], errors="ignore"), on="qb_key", how="left")
 
     rows = []
@@ -197,7 +225,9 @@ def compute(season: int, week: int | None = None, solo_pendientes: bool = False,
                         "cuota": int(odds)})
             if not pd.isna(r.y):
                 rec["acierto"] = ("OVER" if r.y > r.line else "UNDER") == side
+        rec["_orden"] = r.get("orden")
         rows.append(rec)
+    rows = pick_primary_lines(rows)
 
     res = pd.DataFrame(rows)
     for c in ["p_over", "p_over_casino_sin_vig", "pick", "lado_mejor", "ventaja",
@@ -225,7 +255,9 @@ def main():
     res, meta = compute(args.season, args.week, args.solo_pendientes, args.lineas, args.clima)
     week = meta["week"]
     path = C.OUTPUT_DIR / f"proyecciones_{args.season}_sem{week:02d}.csv"
-    res.drop(columns=["factores_lista", "foto"]).to_csv(path, index=False)
+    csv_df = res.drop(columns=["factores_lista", "foto"]).copy()
+    csv_df["otras_lineas"] = [", ".join(f"{o['linea']} ({o.get('casa') or '?'})" for o in ol) for ol in res.otras_lineas]
+    csv_df.to_csv(path, index=False)
 
     print(f"\n=== Semana {week} / {args.season} — modelo entrenado con {meta['n_train']} partidos de titulares ===")
     print(f"Error típico (sigma) ≈ {meta['sigma_240']:.0f} yds para una proyección de 240\n")

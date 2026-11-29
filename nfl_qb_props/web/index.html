@@ -71,6 +71,11 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:
 .real{font-size:12.5px;padding:6px 10px;border-radius:10px;background:var(--panel2)}
 .real.ok{color:var(--over)} .real.ko{color:var(--under)}
 .src{font-size:11px;color:var(--mut)}
+.alts{font-size:12px;display:grid;gap:4px}
+.alts .h{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.alts .r{display:grid;grid-template-columns:52px 1fr auto;gap:8px;align-items:center;background:var(--panel2);border-radius:8px;padding:5px 8px}
+.alts .r b{font-variant-numeric:tabular-nums} .alts .r span{color:var(--mut);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.alts .r .OVER{color:var(--over);font-weight:700} .alts .r .UNDER{color:var(--under);font-weight:700} .alts .r .PASAR{color:var(--mut)}
 .empty,.loading{padding:60px 0;text-align:center;color:var(--mut)}
 .spin{width:28px;height:28px;border:3px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:s 1s linear infinite;margin:0 auto 12px}
 @keyframes s{to{transform:rotate(360deg)}}
@@ -239,7 +244,9 @@ function card(r, i){
       <input type="number" data-i="${i}" class="tu" value="${r.under_odds ?? -110}" title="Cuota under">
       <div class="out" id="out${i}"></div>
     </div>
-    ${r.fuente_linea ? `<div class="src">Línea: ${esc(r.casa || "")} · ${esc(r.fuente_linea)}</div>` : ""}
+    ${r.fuente_linea ? `<div class="src">Línea principal${r.n_lineas > 1 ? " (consenso de " + r.n_lineas + ")" : ""}: ${esc(r.casa || "")} · ${esc(r.fuente_linea)}</div>` : ""}
+    ${(r.otras_lineas || []).length ? `<div class="alts"><div class="h">Otras líneas (${r.otras_lineas.length})</div>${r.otras_lineas.map(o =>
+      `<div class="r"><b>${o.linea}</b><span title="${esc(o.fuente_linea)}">${esc(o.casa || "?")} · O ${fmtOdds(o.over_odds)} / U ${fmtOdds(o.under_odds)}</span><span class="${o.pick}">${o.pick}${o.pick !== "PASAR" ? " +" + (o.ventaja * 100).toFixed(1) : ""}</span></div>`).join("")}</div>` : ""}
   </article>`;
 }
 
