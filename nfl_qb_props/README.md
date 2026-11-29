@@ -10,6 +10,16 @@ python run.py                     # próxima semana pendiente
 python run.py --week 12           # semana concreta
 python backtest.py                # validación walk-forward 2022-2026
 ```
+### Interfaz web (localhost)
+
+```bash
+python app.py                     # abre http://localhost:8000 en el navegador
+```
+Tarjetas por QB con proyección, rango del 80 %, línea del casino, pick OVER/UNDER/PASAR,
+ventaja, stake, guion del partido, clima y los factores que más pesan. Filtros Picks / Con línea /
+Todos, buscador, selector de semana, botón **+ Línea** (guarda en `lineas_manual.csv`) y una casilla
+**Probar línea** en cada tarjeta que recalcula la probabilidad al instante con otra línea o cuota.
+
 En Windows (PowerShell): `$env:ODDS_API_KEY="xxxx"`.
 
 ## Fuentes de datos
@@ -65,6 +75,7 @@ medido: guarda cada semana el CSV de `salidas/` con el resultado para medirlo.
 
 ## Archivos
 
+- `app.py` + `web/index.html` — interfaz web local
 - `run.py` — proyecciones y picks de la semana → `salidas/proyecciones_{año}_sem{NN}.csv`
 - `backtest.py` — validación histórica y efecto de cada factor
 - `features.py` / `model.py` / `data.py` / `config.py` — variables, modelo, fuentes, parámetros

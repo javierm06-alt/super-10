@@ -74,36 +74,38 @@ def weather_text(r) -> str:
     return t
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--season", type=int, default=2026)
-    ap.add_argument("--week", type=int)
-    ap.add_argument("--solo-pendientes", action="store_true")
-    ap.add_argument("--lineas", default=str(C.BASE_DIR / "lineas_manual.csv"))
-    ap.add_argument("--clima", default=str(C.BASE_DIR / "clima_manual.csv"))
-    args = ap.parse_args()
-
-    print("Descargando/cargando datos nflverse ...")
+def load_all(season: int):
+    """Descarga/lee nflverse y construye el dataset (lo más lento; el servidor lo cachea)."""
     games = data.load_games()
     games = games[games.season >= min(C.TRAIN_SEASONS)]
-    week = args.week or detect_week(games, args.season)
-    stats = data.load_stats(sorted(set(C.TRAIN_SEASONS + [args.season])), args.season)
+    stats = data.load_stats(sorted(set(C.TRAIN_SEASONS + [season])), season)
     df = F.build_dataset(stats, games)
+    heads = (stats[stats.position == "QB"].dropna(subset=["headshot_url"])
+             .drop_duplicates("player_id", keep="last").set_index("player_id").headshot_url.to_dict())
+    return games, df, heads
+
+
+def compute(season: int, week: int | None = None, solo_pendientes: bool = False,
+            lineas: Path = C.BASE_DIR / "lineas_manual.csv",
+            clima: Path = C.BASE_DIR / "clima_manual.csv", loaded=None):
+    """Proyecciones + picks de una semana. Devuelve (DataFrame, meta)."""
+    games, df, heads = loaded or load_all(season)
+    week = week or detect_week(games, season)
 
     # Entrenar con todo lo anterior a la semana objetivo (sin fuga de información)
-    t_target = args.season * 100 + week
+    t_target = season * 100 + week
     train = training_rows(df[df.t < t_target])
     m_yds = PassYdsModel().fit(train, "y")
     m_att = PassYdsModel().fit(train[train.y_att.notna()], "y_att")
     C.OUTPUT_DIR.mkdir(exist_ok=True)
     m_yds.save(C.OUTPUT_DIR / "modelo_yardas.json")
 
-    wk = df[(df.season == args.season) & (df.week == week)].copy()
-    if args.solo_pendientes:
+    wk = df[(df.season == season) & (df.week == week)].copy()
+    if solo_pendientes:
         wk = wk[wk.y.isna()]
 
     # --- clima: Open-Meteo para exteriores, luego override manual
-    manual_w = data.load_manual_weather(Path(args.clima))
+    manual_w = data.load_manual_weather(Path(clima))
     for c in ["wind_raw", "fuente_clima"]:
         wk[c] = np.nan
     wk["fuente_clima"] = wk["fuente_clima"].astype(object)
@@ -141,7 +143,8 @@ def main():
     except Exception as e:
         print(f"  The Odds API no disponible: {e}")
         api = pd.DataFrame()
-    manual = data.load_manual_lines(Path(args.lineas))
+    n_api = len(api)
+    manual = data.load_manual_lines(Path(lineas))
     frames = [x for x in (api, manual) if len(x)]
     lines = (pd.concat(frames, ignore_index=True) if frames else
              pd.DataFrame(columns=["qb_key", "line", "over_odds", "under_odds", "books", "fuente"]))
@@ -155,10 +158,14 @@ def main():
                "intentos_proy": round(r.proj_att, 1), "spread_equipo": -r.exp_margin,
                "total": r.total_line, "guion": game_script_text(r), "clima": weather_text(r),
                "linea": r.get("line"), "casa": r.get("books"), "fuente_linea": r.get("fuente"),
-               "resultado_real": r.y}
+               "resultado_real": r.y, "sigma": round(r.sigma, 1), "dia": r.gameday,
+               "hora_et": r.gametime, "estadio": r.stadium, "techo": r.roof,
+               "foto": heads.get(r.qb_id), "over_odds": r.get("over_odds"),
+               "under_odds": r.get("under_odds")}
         contrib = m_yds.contributions(r)
         top = sorted(contrib.items(), key=lambda kv: -abs(kv[1]))[:4]
         rec["factores"] = "; ".join(f"{LABELS[k]} {v:+.0f}" for k, v in top)
+        rec["factores_lista"] = [[LABELS[k], round(v, 1)] for k, v in top]
         if r.weather_mult < 1:
             rec["factores"] += f"; Lluvia/nieve {r.proj - r.proj_raw:+.0f}"
         if not pd.isna(r.get("line")):
@@ -181,11 +188,30 @@ def main():
         rows.append(rec)
 
     res = pd.DataFrame(rows).sort_values(["ventaja", "proyeccion"], ascending=False, na_position="last")
-    path = C.OUTPUT_DIR / f"proyecciones_{args.season}_sem{week:02d}.csv"
-    res.to_csv(path, index=False)
+    meta = {"season": season, "week": week, "n_train": len(train),
+            "sigma_240": round(m_yds.sigma(240), 1), "lineas_api": n_api,
+            "edge_min": C.EDGE_MIN, "yards_min": C.YARDS_MIN, "kelly": C.KELLY_FRACTION,
+            "semanas": sorted(int(w) for w in games[games.season == season].week.unique())}
+    return res, meta
 
-    print(f"\n=== Semana {week} / {args.season} — modelo entrenado con {len(train)} partidos de titulares ===")
-    print(f"Error típico (sigma) ≈ {m_yds.sigma(240):.0f} yds para una proyección de 240\n")
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--season", type=int, default=2026)
+    ap.add_argument("--week", type=int)
+    ap.add_argument("--solo-pendientes", action="store_true")
+    ap.add_argument("--lineas", default=str(C.BASE_DIR / "lineas_manual.csv"))
+    ap.add_argument("--clima", default=str(C.BASE_DIR / "clima_manual.csv"))
+    args = ap.parse_args()
+
+    print("Descargando/cargando datos nflverse ...")
+    res, meta = compute(args.season, args.week, args.solo_pendientes, args.lineas, args.clima)
+    week = meta["week"]
+    path = C.OUTPUT_DIR / f"proyecciones_{args.season}_sem{week:02d}.csv"
+    res.drop(columns=["factores_lista", "foto"]).to_csv(path, index=False)
+
+    print(f"\n=== Semana {week} / {args.season} — modelo entrenado con {meta['n_train']} partidos de titulares ===")
+    print(f"Error típico (sigma) ≈ {meta['sigma_240']:.0f} yds para una proyección de 240\n")
     show = res[["partido", "qb", "proyeccion", "rango_80", "intentos_proy", "linea", "cuota",
                 "p_over", "ventaja", "pick", "stake_kelly_%"]] if "pick" in res else res
     with pd.option_context("display.width", 220, "display.max_columns", 30):
