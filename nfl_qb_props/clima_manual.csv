@@ -1,0 +1,5 @@
+# Respaldo de clima si Open-Meteo no responde. Una fila por equipo local (estadio).
+# temp en °F, wind/gust en mph, precip en mm/h, snow en cm/h.
+# Ejemplo:
+# CLE,34,18,30,0.8,0
+home_team,temp,wind,gust,precip,snow

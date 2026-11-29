@@ -1,0 +1,14 @@
+# Líneas de yardas por pase recopiladas a mano (respaldo cuando no hay ODDS_API_KEY).
+# Una fila por casa/línea: el sistema evalúa cada una (sirve para comparar casas).
+# Si solo se conoce la cuota de un lado, el otro se completa para un vig estándar (~4.5 %).
+# Semana 12 2026 — consultadas el 2026-11-29; verificar antes de apostar (las líneas se mueven).
+qb_name,line,over_odds,under_odds,casa,fuente
+Joe Burrow,283.5,-112,-108,DraftKings,rotoballer/cbssports semana 12
+Joe Burrow,294.5,-114,-106,desconocida,si.com Saints vs Bengals
+C.J. Stroud,257.5,-114,-106,FanDuel,covers/bettingnews semana 12
+Trevor Lawrence,260.5,-110,-110,FanDuel,cbssports semana 12 (cuota no publicada)
+Kirk Cousins,242.5,-125,-105,BetMGM,sportsbettingdime ATL-MIN (abrió 245.5)
+Michael Penix Jr.,196.5,-115,-115,BetMGM,sportsbettingdime ATL-MIN
+Fernando Mendoza,204.5,-112,-108,desconocida,si.com Raiders vs Browns SNF
+Mac Jones,207.5,-107,-113,desconocida,predictem 29-nov
+Geno Smith,207.5,-110,-110,desconocida,covers semana 12 (cuota no publicada)
