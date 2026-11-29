@@ -51,6 +51,37 @@ def main(test_seasons=(2022, 2023, 2024, 2025, 2026)):
     allp.to_csv(C.OUTPUT_DIR / "backtest_predicciones.csv", index=False)
 
 
+def comparar(test_seasons=(2022, 2023, 2024, 2025, 2026)):
+    """Compara conjuntos de variables (features.FEATURE_SETS) con el mismo walk-forward e
+    incluye un IC 95 % bootstrap de la diferencia de MAE contra el modelo actual."""
+    games = data.load_games()
+    games = games[games.season >= min(C.TRAIN_SEASONS)]
+    stats = data.load_stats(sorted(set(C.TRAIN_SEASONS + [2026])), 2026)
+    df = F.build_dataset(stats, games)
+    errs, rows = {}, []
+    for name, feats in F.FEATURE_SETS.items():
+        e_all, row = [], {"modelo": name}
+        for s in test_seasons:
+            te = training_rows(df[df.season == s])
+            m = PassYdsModel(features=feats).fit(training_rows(df[df.season < s]))
+            e = (te.y - m.predict(te)).abs()
+            row[str(s)] = e.mean()
+            e_all.append(e)
+        errs[name] = pd.concat(e_all).to_numpy()
+        row["MAE total"] = errs[name].mean()
+        rows.append(row)
+    base = errs["v1 (actual)"]
+    rng = np.random.default_rng(0)
+    for row in rows:
+        d = errs[row["modelo"]] - base
+        bs = [rng.choice(d, len(d)).mean() for _ in range(1000)]
+        row["dif vs v1"] = d.mean()
+        row["IC95 dif"] = f"[{np.percentile(bs, 2.5):+.2f}, {np.percentile(bs, 97.5):+.2f}]"
+    print(pd.DataFrame(rows).round(2).to_string(index=False))
+    print("\nUna variable nueva solo se adopta si el IC95 de la diferencia queda por debajo de 0.")
+
+
 if __name__ == "__main__":
+    import sys
     C.OUTPUT_DIR.mkdir(exist_ok=True)
-    main()
+    comparar() if "--comparar" in sys.argv else main()

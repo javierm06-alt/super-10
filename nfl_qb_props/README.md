@@ -73,6 +73,23 @@ llegar antes que la línea se mueva** (clima, lesiones, titular confirmado) y de
 nflverse no publica líneas históricas de props, así que el ROI contra el casino aún no está
 medido: guarda cada semana el CSV de `salidas/` con el resultado para medirlo.
 
+## Mejoras probadas y descartadas (`python backtest.py --comparar`)
+
+Mismo walk-forward 2022-2026 (2 525 partidos), IC 95 % bootstrap de la diferencia de MAE:
+
+| Variante | MAE | Dif. vs actual | IC 95 % |
+|---|---:|---:|---|
+| Modelo actual | 57.37 | — | — |
+| + defensa ajustada por rival (yds permitidas sobre lo esperado de cada QB) | 57.41 | +0.05 | [−0.06, +0.15] |
+| + % de sacks de la defensa rival | 57.39 | +0.02 | [−0.00, +0.04] |
+| + sacks rival + sacks permitidos por la línea propia | 57.45 | +0.09 | [+0.03, +0.15] |
+| + todas | 57.49 | +0.12 | [−0.00, +0.23] |
+
+Ninguna mejora la proyección. Sin el spread/total del casino en el modelo sí ayudan
+(58.05 → 57.89 yds de MAE, y más sacks = menos yardas), lo que indica que el mercado ya
+incorpora esa información. Por eso no se usan para proyectar, pero se muestran en cada
+tarjeta como contexto ("🛡️ Defensa ...").
+
 ## Archivos
 
 - `app.py` + `web/index.html` — interfaz web local

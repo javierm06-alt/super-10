@@ -76,6 +76,8 @@ def build_dataset(stats: pd.DataFrame, games: pd.DataFrame) -> pd.DataFrame:
     team["dropbacks"] = team.attempts + team.sacks
     team["pass_rate"] = team.dropbacks / (team.dropbacks + team.nonqb_carries)
     team["def_pya"] = team.pass_yds / team.attempts.clip(lower=1)
+    team["sack_rate"] = team.sacks / team.dropbacks.clip(lower=1)   # sacks recibidos por la ofensiva
+    league_sack_rate = team.sacks.sum() / team.dropbacks.sum()
     league_pass_rate = team.pass_rate.mean()
     league_def_yds = team.pass_yds.mean()
     league_def_pya = team.pass_yds.sum() / team.attempts.sum()
@@ -83,9 +85,9 @@ def build_dataset(stats: pd.DataFrame, games: pd.DataFrame) -> pd.DataFrame:
     df = tg.dropna(subset=["qb_id"]).copy()
     df = _ewm_asof(qb.rename(columns={"player_id": "qb_id"}), "qb_id",
                    ["passing_yards", "attempts", "ypa"], C.HALFLIFE_QB, df, "qb_id", "qb_")
-    df = _ewm_asof(team, "team", ["pass_rate"], C.HALFLIFE_TEAM, df, "team", "tm_")
+    df = _ewm_asof(team, "team", ["pass_rate", "sack_rate"], C.HALFLIFE_TEAM, df, "team", "tm_")
     defense = team.rename(columns={"opponent_team": "defteam"})
-    df = _ewm_asof(defense, "defteam", ["pass_yds", "def_pya"], C.HALFLIFE_TEAM,
+    df = _ewm_asof(defense, "defteam", ["pass_yds", "def_pya", "sack_rate"], C.HALFLIFE_TEAM,
                    df.rename(columns={"opp": "defteam"}), "defteam", "def_")
     df = df.rename(columns={"defteam": "opp"})
 
@@ -100,6 +102,9 @@ def build_dataset(stats: pd.DataFrame, games: pd.DataFrame) -> pd.DataFrame:
     nd = df.def_n.fillna(0).clip(upper=20)
     df["def_yds_allowed"] = (df.def_pass_yds.fillna(league_def_yds) * nd + league_def_yds * k) / (nd + k)
     df["def_pya_allowed"] = (df.def_def_pya.fillna(league_def_pya) * nd + league_def_pya * k) / (nd + k)
+    # presión: % de dropbacks que la defensa rival convierte en sack / que la línea propia permite
+    df["def_sack_rate"] = (df.def_sack_rate.fillna(league_sack_rate) * nd + league_sack_rate * k) / (nd + k)
+    df["off_sack_rate"] = (df.tm_sack_rate.fillna(league_sack_rate) * nt + league_sack_rate * k) / (nt + k)
 
     # --- contexto y clima
     df["indoor"] = (df.roof.isin(INDOOR) |
@@ -117,6 +122,17 @@ def build_dataset(stats: pd.DataFrame, games: pd.DataFrame) -> pd.DataFrame:
     tgt = stats[stats.position == "QB"][["game_id", "player_id", "passing_yards", "attempts"]]
     tgt = tgt.rename(columns={"player_id": "qb_id", "passing_yards": "y", "attempts": "y_att"})
     df = df.merge(tgt, on=["game_id", "qb_id"], how="left")
+
+    # --- defensa ajustada por rival: yardas permitidas POR ENCIMA de lo esperado para cada
+    #     QB que enfrentó (y - qb_base). Así una defensa que solo vio suplentes no parece élite.
+    hist = df[df.y.notna()][["opp", "t", "y", "qb_base"]].copy()
+    hist["def_resid"] = hist.y - hist.qb_base
+    hist = hist.rename(columns={"opp": "defteam"})[["defteam", "t", "def_resid"]]
+    df = _ewm_asof(hist, "defteam", ["def_resid"], C.HALFLIFE_TEAM,
+                   df.rename(columns={"opp": "defteam"}), "defteam", "adj_")
+    df = df.rename(columns={"defteam": "opp"})
+    na = df.adj_n.fillna(0).clip(upper=20)
+    df["def_adj"] = df.adj_def_resid.fillna(0) * na / (na + k)      # encogido hacia 0
     df.attrs.update(league_qb_yds=league_qb_yds, league_pass_rate=league_pass_rate,
                     league_def_yds=league_def_yds)
     return df
@@ -132,6 +148,16 @@ def add_weather_features(df: pd.DataFrame) -> None:
     df["margin_x_runrate"] = df["exp_margin"] * (df["team_pass_rate"] - 0.60)
 
 
-FEATURES = ["qb_base", "qb_att_base", "team_pass_rate", "def_yds_allowed", "def_pya_allowed",
-            "exp_margin", "implied_team_pts", "margin_x_runrate", "wind_x", "cold_x", "indoor",
-            "is_home"]
+FEATURES_V1 = ["qb_base", "qb_att_base", "team_pass_rate", "def_yds_allowed", "def_pya_allowed",
+               "exp_margin", "implied_team_pts", "margin_x_runrate", "wind_x", "cold_x", "indoor",
+               "is_home"]
+FEATURE_SETS = {
+    "v1 (actual)": FEATURES_V1,
+    "v1 + defensa ajustada": FEATURES_V1 + ["def_adj"],
+    "v1 + sacks rival": FEATURES_V1 + ["def_sack_rate"],
+    "v1 + sacks rival + línea propia": FEATURES_V1 + ["def_sack_rate", "off_sack_rate"],
+    "v1 + defensa ajustada + sacks": FEATURES_V1 + ["def_adj", "def_sack_rate", "off_sack_rate"],
+    "ajustada en lugar de cruda + sacks": [f for f in FEATURES_V1 if f not in ("def_yds_allowed", "def_pya_allowed")]
+                                          + ["def_adj", "def_sack_rate", "off_sack_rate"],
+}
+FEATURES = FEATURES_V1

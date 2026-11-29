@@ -234,6 +234,7 @@ function card(r, i){
     <div class="ctx">
       <div><em>📋</em><span>${esc(r.guion)}</span></div>
       <div><em>${climaIcon}</em><span>${esc(r.clima)}</span></div>
+      ${r.defensa ? `<div><em>🛡️</em><span>Defensa ${esc(r.defensa)}</span></div>` : ""}
     </div>
     ${factors(r)}
     ${real}

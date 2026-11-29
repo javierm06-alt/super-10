@@ -84,6 +84,20 @@ def weather_text(r) -> str:
     return t
 
 
+def defense_text(r) -> str:
+    """Contexto de la defensa rival (informativo: el backtest mostró que, con spread/total del
+    casino en el modelo, estas dos medidas no mejoran la proyección; ver backtest.py --comparar)."""
+    adj = r.get("def_adj")
+    sr = r.get("def_sack_rate")
+    t = []
+    if adj is not None and not pd.isna(adj):
+        t.append(f"permite {adj:+.0f} yds vs lo esperado para cada QB")
+    if sr is not None and not pd.isna(sr):
+        nivel = "alta" if sr >= 0.078 else "baja" if sr <= 0.060 else "media"
+        t.append(f"presión {nivel} ({sr:.1%} de dropbacks en sack)")
+    return f"{r.opp}: " + ", ".join(t) if t else ""
+
+
 def pick_primary_lines(rows: list[dict]) -> list[dict]:
     """Una tarjeta por QB. Si hay varias líneas (distintas casas o momentos), la principal es
     la más cercana a la mediana (consenso); en empate, la más reciente. Las demás van en
@@ -201,7 +215,7 @@ def compute(season: int, week: int | None = None, solo_pendientes: bool = False,
                "resultado_real": r.y, "sigma": round(r.sigma, 1), "dia": r.gameday,
                "hora_et": r.gametime, "estadio": r.stadium, "techo": r.roof,
                "foto": heads.get(r.qb_id), "over_odds": r.get("over_odds"),
-               "under_odds": r.get("under_odds")}
+               "under_odds": r.get("under_odds"), "defensa": defense_text(r)}
         contrib = m_yds.contributions(r)
         top = sorted(contrib.items(), key=lambda kv: -abs(kv[1]))[:4]
         rec["factores"] = "; ".join(f"{LABELS[k]} {v:+.0f}" for k, v in top)
