@@ -1,5 +1,9 @@
-# Respaldo de clima si Open-Meteo no responde. Una fila por equipo local (estadio).
-# temp en °F, wind/gust en mph, precip en mm/h, snow en cm/h.
-# Ejemplo:
-# CLE,34,18,30,0.8,0
-home_team,temp,wind,gust,precip,snow
+# Respaldo de clima si Open-Meteo no responde. Una fila por partido (estadio local) y semana.
+# temp en °F, wind/gust en mph, precip en mm/h, snow en cm/h. Vacío = dato no disponible.
+# Semana 12 2026: pronósticos publicados la mañana del 29-nov (Yahoo, nflweather, Sharp, PFN).
+semana,home_team,temp,wind,gust,precip,snow,nota
+12,CIN,,14,,1.5,0,"lluvia 83-99 %, viento 12-15 mph"
+12,JAX,65,8,,0,0,"seco, el partido exterior más limpio"
+12,MIA,78,3,,0,0,"cálido y seco (lluvia 5-10 %)"
+12,SF,,,,0.3,0,"lluvia 33-63 %, ~0.16 in en total"
+12,CLE,,17,29,1.0,0,"lluvia 58-99 %, viento 12-21 mph, ráfagas 28-30: el peor clima de la semana"

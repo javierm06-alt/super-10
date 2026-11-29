@@ -60,17 +60,27 @@ def game_script_text(r) -> str:
 def weather_text(r) -> str:
     if r.indoor:
         return f"Interior ({r.roof}) — clima no influye"
-    if pd.isna(r.get("wind_raw")):
+    parts = []
+    if not pd.isna(r.get("temp")):
+        parts.append(f"{r.temp:.0f}°F")
+    if not pd.isna(r.get("wind_raw")):
+        w = f"viento {r.wind_raw:.0f} mph"
+        if not pd.isna(r.get("gust")):
+            w += f" (ráfagas {r.gust:.0f})"
+        parts.append(w)
+    if r.get("snow") and r.snow >= 0.1:
+        parts.append("NIEVE")
+    elif r.get("precip") and r.precip >= 0.5:
+        parts.append(f"lluvia {r.precip:.1f} mm/h")
+    elif r.get("precip") and r.precip > 0:
+        parts.append("lluvia ligera posible")
+    if not parts:
         return "Exterior — sin pronóstico (agregar en clima_manual.csv o conexión a Open-Meteo)"
-    t = f"{r.temp:.0f}°F, viento {r.wind_raw:.0f} mph"
-    if not pd.isna(r.gust):
-        t += f" (ráfagas {r.gust:.0f})"
-    if r.snow and r.snow >= 0.1:
-        t += ", NIEVE"
-    elif r.precip and r.precip >= 0.5:
-        t += f", lluvia {r.precip:.1f} mm/h"
-    if r.wind_raw >= 15:
+    t = ", ".join(parts)
+    if not pd.isna(r.get("wind_raw")) and r.wind_raw >= 15:
         t += " -> viento fuerte castiga el pase profundo"
+    if isinstance(r.get("nota_clima"), str) and r.nota_clima:
+        t += f" [{r.nota_clima}]"
     return t
 
 
@@ -79,6 +89,7 @@ def load_all(season: int):
     games = data.load_games()
     games = games[games.season >= min(C.TRAIN_SEASONS)]
     stats = data.load_stats(sorted(set(C.TRAIN_SEASONS + [season])), season)
+    games = data.apply_starter_overrides(games, stats, C.BASE_DIR / "titulares_manual.csv")
     df = F.build_dataset(stats, games)
     heads = (stats[stats.position == "QB"].dropna(subset=["headshot_url"])
              .drop_duplicates("player_id", keep="last").set_index("player_id").headshot_url.to_dict())
@@ -105,10 +116,11 @@ def compute(season: int, week: int | None = None, solo_pendientes: bool = False,
         wk = wk[wk.y.isna()]
 
     # --- clima: Open-Meteo para exteriores, luego override manual
-    manual_w = data.load_manual_weather(Path(clima))
-    for c in ["wind_raw", "fuente_clima"]:
+    manual_w = data.load_manual_weather(Path(clima), week)
+    for c in ["wind_raw", "fuente_clima", "nota_clima"]:
         wk[c] = np.nan
     wk["fuente_clima"] = wk["fuente_clima"].astype(object)
+    wk["nota_clima"] = wk["nota_clima"].astype(object)
     cache = {}
     for i, r in wk.iterrows():
         if r.indoor:
@@ -122,7 +134,7 @@ def compute(season: int, week: int | None = None, solo_pendientes: bool = False,
         if w is None and not pd.isna(r.wind):        # partido jugado: dato real de nflverse
             w = {"temp": r.temp, "wind": r.wind, "fuente_clima": "nflverse"}
         if w:
-            for k in ["temp", "wind", "gust", "precip", "snow", "fuente_clima"]:
+            for k in ["temp", "wind", "gust", "precip", "snow", "fuente_clima", "nota_clima"]:
                 if k in w and not pd.isna(w[k]):
                     wk.at[i, k] = w[k]
             wk.at[i, "wind_raw"] = w.get("wind")

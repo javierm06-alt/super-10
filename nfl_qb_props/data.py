@@ -157,14 +157,38 @@ def fetch_weather(home_team: str, stadium: str, gameday: str, gametime: str) -> 
             "snow": round(w.snowfall.mean(), 2), "fuente_clima": "Open-Meteo"}
 
 
-def load_manual_weather(path: Path) -> dict:
-    """clima_manual.csv: home_team,temp,wind,gust,precip,snow (respaldo si no hay red)."""
+def apply_starter_overrides(games: pd.DataFrame, stats: pd.DataFrame, path: Path) -> pd.DataFrame:
+    """titulares_manual.csv (season,semana,equipo,qb_name): corrige el QB titular cuando
+    nflverse aún no refleja una lesión/cambio. El nombre se busca en las estadísticas."""
+    if not path.exists():
+        return games
+    ov = pd.read_csv(path, comment="#")
+    if ov.empty:
+        return games
+    names = (stats[stats.position == "QB"].drop_duplicates("player_id", keep="last")
+             .assign(key=lambda d: d.player_display_name.map(norm_name)))
+    games = games.copy()
+    for _, r in ov.iterrows():
+        hit = names[names.key == norm_name(r.qb_name)]
+        qb_id = hit.player_id.iloc[-1] if len(hit) else f"manual-{norm_name(r.qb_name)}"
+        for side in ("home", "away"):
+            m = (games.season == r.season) & (games.week == r.semana) & (games[f"{side}_team"] == r.equipo)
+            games.loc[m, f"{side}_qb_id"] = qb_id
+            games.loc[m, f"{side}_qb_name"] = r.qb_name
+    return games
+
+
+def load_manual_weather(path: Path, week: int | None = None) -> dict:
+    """clima_manual.csv: semana,home_team,temp,wind,gust,precip,snow,nota (respaldo si no hay red)."""
     if not path.exists():
         return {}
     df = pd.read_csv(path, comment="#")
+    if week is not None and "semana" in df:
+        df = df[df.semana == week]
     out = {}
     for _, r in df.iterrows():
-        d = r.drop("home_team").to_dict()
+        d = r.drop(["home_team", "semana"], errors="ignore").to_dict()
+        d["nota_clima"] = d.pop("nota", None)
         d["fuente_clima"] = "manual"
         out[r["home_team"]] = d
     return out
