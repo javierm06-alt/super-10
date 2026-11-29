@@ -43,10 +43,11 @@ def add_line(body: dict):
     ov = int(body.get("over_odds") or -110)
     un = int(body.get("under_odds") or -110)
     casa = str(body.get("casa") or "manual").replace(",", " ")
+    week = int(body["week"])
     if not name:
         raise ValueError("Falta el nombre del QB")
     with open(LINEAS, "a", newline="", encoding="utf-8") as f:
-        csv.writer(f).writerow([name, line, ov, un, casa, "agregada desde la interfaz"])
+        csv.writer(f).writerow([week, name, line, ov, un, casa, "agregada desde la interfaz"])
 
 
 class Handler(BaseHTTPRequestHandler):

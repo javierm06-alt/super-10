@@ -144,7 +144,7 @@ def compute(season: int, week: int | None = None, solo_pendientes: bool = False,
         print(f"  The Odds API no disponible: {e}")
         api = pd.DataFrame()
     n_api = len(api)
-    manual = data.load_manual_lines(Path(lineas))
+    manual = data.load_manual_lines(Path(lineas), week)
     frames = [x for x in (api, manual) if len(x)]
     lines = (pd.concat(frames, ignore_index=True) if frames else
              pd.DataFrame(columns=["qb_key", "line", "over_odds", "under_odds", "books", "fuente"]))
@@ -187,7 +187,12 @@ def compute(season: int, week: int | None = None, solo_pendientes: bool = False,
                 rec["acierto"] = ("OVER" if r.y > r.line else "UNDER") == side
         rows.append(rec)
 
-    res = pd.DataFrame(rows).sort_values(["ventaja", "proyeccion"], ascending=False, na_position="last")
+    res = pd.DataFrame(rows)
+    for c in ["p_over", "p_over_casino_sin_vig", "pick", "lado_mejor", "ventaja",
+              "ev_por_unidad", "stake_kelly_%", "cuota", "acierto"]:
+        if c not in res:
+            res[c] = None                      # semana sin líneas de casino
+    res = res.sort_values(["ventaja", "proyeccion"], ascending=False, na_position="last")
     meta = {"season": season, "week": week, "n_train": len(train),
             "sigma_240": round(m_yds.sigma(240), 1), "lineas_api": n_api,
             "edge_min": C.EDGE_MIN, "yards_min": C.YARDS_MIN, "kelly": C.KELLY_FRACTION,

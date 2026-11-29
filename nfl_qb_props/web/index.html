@@ -177,7 +177,7 @@ function summary(){
   const hits = graded.filter(r => r.acierto).length;
   $("#summary").innerHTML = `
     <div class="kpi"><b>${picks.length}</b><span>picks con valor</span></div>
-    <div class="kpi"><b>${best ? esc(best.qb.split(" ").slice(-1)[0]) + " " + best.pick[0] : "—"}</b><span>${best ? "mejor ventaja +" + (best.ventaja * 100).toFixed(1) + " pts" : "sin picks"}</span></div>
+    <div class="kpi"><b>${best ? esc(best.qb.split(" ").filter(w => !/^(Jr\.?|Sr\.?|II|III|IV)$/.test(w)).slice(-1)[0]) + " " + best.pick[0] : "—"}</b><span>${best ? "mejor ventaja +" + (best.ventaja * 100).toFixed(1) + " pts" : "sin picks"}</span></div>
     <div class="kpi"><b>${withLine.length}/${rows.length}</b><span>QBs con línea${DATA.meta.lineas_api ? " · API en vivo" : " · manual"}</span></div>
     <div class="kpi"><b>${graded.length ? hits + "-" + (graded.length - hits) : "±" + Math.round(DATA.meta.sigma_240)}</b><span>${graded.length ? "picks acertados (jugados)" : "yds de error típico"}</span></div>`;
 }
@@ -277,7 +277,7 @@ $("#reload").onclick = async () => { $("#reload").disabled = true; await fetch("
 $("#addBtn").onclick = () => $("#dlg").showModal();
 $("#dlg").addEventListener("close", async () => {
   if ($("#dlg").returnValue !== "ok") return;
-  const body = Object.fromEntries(new FormData($("#frm")));
+  const body = {...Object.fromEntries(new FormData($("#frm"))), week: DATA.meta.week};
   const r = await fetch("/api/linea", {method: "POST", body: JSON.stringify(body)});
   if (!r.ok) { alert((await r.json()).error); return; }
   $("#frm").reset(); load($("#week").value);

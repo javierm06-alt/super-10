@@ -106,11 +106,13 @@ def fetch_odds_api_lines(week_start: datetime, week_end: datetime) -> pd.DataFra
     return pd.DataFrame(out, columns=cols)
 
 
-def load_manual_lines(path: Path) -> pd.DataFrame:
+def load_manual_lines(path: Path, week: int | None = None) -> pd.DataFrame:
     cols = ["qb_key", "qb_name", "line", "over_odds", "under_odds", "books", "fuente"]
     if not path.exists():
         return pd.DataFrame(columns=cols)
     df = pd.read_csv(path, comment="#")
+    if week is not None and "semana" in df:
+        df = df[df.semana == week]
     df["qb_key"] = df["qb_name"].map(norm_name)
     df["over_odds"] = df.get("over_odds", -110)
     df["under_odds"] = df.get("under_odds", -110)
